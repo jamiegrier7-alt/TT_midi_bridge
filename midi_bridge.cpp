@@ -93,7 +93,7 @@ constexpr int TT_GATE_IN4_GPIO = 27;
 // Terminal Tedium Gate Outputs (GPIO - for LED/gate output)
 constexpr int NUM_TT_GATES_OUT = 2;
 constexpr int TT_GATE_OUT1_GPIO = 16;
-constexpr int TT_GATE_OUT2_GPIO = 26;
+constexpr int TT_GATE_OUT2_GPIO = 12;
 
 // Sweet Sixteen Fader Controller (I2C)
 constexpr const char* I2C_DEVICE = "/dev/i2c-1";
@@ -473,14 +473,25 @@ void process_alsa_input(snd_seq_t* seq, int i2c_fd, MacroPadBridge& macropad) {
         switch (ev->type) {
             case SND_SEQ_EVENT_NOTEON:
                 // NoteOn with velocity 0 is treated as NoteOff
-                if (ev->data.note.velocity > 0)
+                if (ev->data.note.velocity > 0) {
                     write_midi_i2c(i2c_fd, 0x01, ch, ev->data.note.note, ev->data.note.velocity);
-                else
+
+                    // TT gate outputs follow incoming MIDI note activity on channels 15 and 14.
+                    if (ch == 15) set_gate_output_libgpiod(0, 1);
+                    if (ch == 14) set_gate_output_libgpiod(1, 1);
+                } else {
                     write_midi_i2c(i2c_fd, 0x02, ch, ev->data.note.note, 0);
+
+                    if (ch == 15) set_gate_output_libgpiod(0, 0);
+                    if (ch == 14) set_gate_output_libgpiod(1, 0);
+                }
                 break;
 
             case SND_SEQ_EVENT_NOTEOFF:
                 write_midi_i2c(i2c_fd, 0x02, ch, ev->data.note.note, ev->data.note.velocity);
+
+                if (ch == 15) set_gate_output_libgpiod(0, 0);
+                if (ch == 14) set_gate_output_libgpiod(1, 0);
                 break;
 
             case SND_SEQ_EVENT_CONTROLLER: {
